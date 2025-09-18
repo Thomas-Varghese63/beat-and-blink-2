@@ -11,7 +11,7 @@ interface ESP32Data {
   [key: string]: boolean | number | string; // Add index signature for dynamic access
 }
 
-export const ESP32Monitor: React.FC = () => {
+export const ESP32Monitor: React.FC<{ onData?: (data: ESP32Data) => void }> = ({ onData }) => {
   const [data, setData] = useState<ESP32Data | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +28,7 @@ export const ESP32Monitor: React.FC = () => {
       setData(jsonData);
       setError(null);
       setLastUpdated(new Date().toLocaleTimeString());
+      if (onData) onData(jsonData);
     } catch (err: any) {
       setError(`Failed to fetch data: ${err.message}`);
       console.error('Error fetching ESP32 data:', err);

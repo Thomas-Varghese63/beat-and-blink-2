@@ -1,5 +1,7 @@
 .dashboard-container {
   padding: 1rem;
+  padding-right: -50px;
+  margin-top: -5rem;
 }
 
 .dashboard-card {

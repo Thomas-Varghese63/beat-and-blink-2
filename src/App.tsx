@@ -29,6 +29,9 @@ const BeatBlinkApp: React.FC = () => {
   const [esp32Response, setEsp32Response] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
+  const [autoMode, setAutoMode] = useState(false);
+  const [autoTimeouts, setAutoTimeouts] = useState<NodeJS.Timeout[]>([]);
+
   // Replace the existing toggleAudio function
   const toggleAudio = () => {
     setIsPlaying((prev) => !prev);
@@ -48,12 +51,16 @@ const BeatBlinkApp: React.FC = () => {
         overallIntensity: Math.random(),
       });
 
-      setLevelState((prev) => ({
-        ...prev,
-        current: Math.floor(Math.random() * 4) + 1, // Changed to 4 levels
-        progress: Math.random(),
-        isWinner: Math.random() > 0.95, // ~5% chance of winner animation
-      }));
+     setLevelState((prev) => {
+        const newLevel = Math.floor(Math.random() * 4) + 1; // 1–4 levels
+        return {
+          ...prev,
+          current: newLevel,
+          progress: Math.random(),
+          // Winner only when reaching level 4
+          isWinner: newLevel === 4,
+        };
+      });
     }, 150);
 
     return () => clearInterval(interval);
@@ -91,6 +98,50 @@ const BeatBlinkApp: React.FC = () => {
     }
   };
 
+   {/*🔥 Update current level to match relay triggered
+      setLevelState((prev) => ({
+        ...prev,
+        current: level,
+        isWinner: level === 4, // Winner if relay 4 is active
+      }));
+    } catch (err: any) {
+      setEsp32Response({ status: "error", message: err.message });
+    } finally {
+      setLoading(false);
+    }
+  };
+  */}
+
+  // 🔥 Auto sequence functions
+  const startAutoSequence = () => {
+    if (autoMode) return;
+    setAutoMode(true);
+    const timeouts: NodeJS.Timeout[] = [];
+
+    timeouts.push(setTimeout(() => sendRelayCommand(1), 10000));
+    timeouts.push(setTimeout(() => sendRelayCommand(2), 20000));
+    timeouts.push(setTimeout(() => sendRelayCommand(3), 30000));
+    timeouts.push(setTimeout(() => sendRelayCommand(4), 40000));
+
+    setAutoTimeouts(timeouts);
+  };
+
+  const stopAutoSequence = () => {
+    autoTimeouts.forEach(timeout => clearTimeout(timeout));
+    setAutoTimeouts([]);
+    setAutoMode(false);
+  };
+
+  // 🔥 Handle ESP32 data callback
+  const handleESP32Data = (data: any) => {
+    console.log("ESP32 Data received:", data);
+    if (!autoMode) {
+      startAutoSequence();
+    }
+  };
+
+
+
   // Level indicator, frequency bars, etc., remain the same but now use currentAudioData and currentLevelState
   // ... (rest of the component code is the same)
   const LevelIndicator = () => {
@@ -127,7 +178,7 @@ const BeatBlinkApp: React.FC = () => {
         
         {/* Level progress bars */}
         <div className="space-y-2">
-          {[1, 2, 3, 4, 5].map((level) => (
+          {[1, 2, 3, 4,].map((level) => (
             <div key={level} className="flex items-center space-x-3">
               <span className="text-xs text-gray-400 w-6">{level}</span>
               <div className="flex-1 bg-gray-700 rounded-full overflow-hidden">
@@ -142,8 +193,8 @@ const BeatBlinkApp: React.FC = () => {
                   style={getLevelStyle(level)}
                 />
               </div>
-              {level === 5 && (
-                <Trophy className={`w-4 h-4 ${levelState.current === 5 ? 'text-yellow-400 animate-pulse' : 'text-gray-600'}`} />
+              {level === 4 && (
+                <Trophy className={`w-4 h-4 ${levelState.current === 4 ? 'text-yellow-400 animate-pulse' : 'text-gray-600'}`} />
               )}
             </div>
           ))}
@@ -182,7 +233,7 @@ const BeatBlinkApp: React.FC = () => {
     };
 
     return (
-      <div className="flex items-end space-x-1 h-20">
+      <div className="flex  items-end space-x-1 h-20  ">
         {audioData.frequencies.map((freq, i) => (
           <div
             key={i}
@@ -270,11 +321,11 @@ const BeatBlinkApp: React.FC = () => {
       {/* UI Overlay */}
       <div className="absolute inset-0 pointer-events-none">
         {/* Header */}
-        <header className="relative z-10 p-6 pointer-events-auto">
-          <div className="flex items-center justify-center">
-            <div className="flex items-center space-x-4">
+        <header className="relative z-6 p-2 pointer-events-auto">
+          <div className="flex items-center justify-center space-x-4">
+            <div className="flex items-center space-x-8">
               <Music className="w-10 h-10 text-cyan-400 animate-pulse" />
-              <h1 className="text-3xl md:text-6xl font-black bg-gradient-to-r from-cyan-400 via-pink-400 to-green-400 bg-clip-text text-transparent">
+              <h1 className="text-3xl md:text-5xl font-black bg-gradient-to-r from-cyan-400 via-pink-400 to-green-400 bg-clip-text text-transparent">
                 BEAT & BLINK
               </h1>
               {levelState.isWinner && (
@@ -282,10 +333,10 @@ const BeatBlinkApp: React.FC = () => {
               )}
             </div>
             
-            <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-2">
               <button
                 onClick={connectIoT}
-                className={`flex items-center space-x-2 px-6 py-3 rounded-xl transition-all transform hover:scale-105 ${
+                className={`flex items-center space-x-2 px-1 py-1 rounded-xl transition-all transform hover:scale-105 ${
                   iotConnected 
                     ? 'bg-green-500/20 border-2 border-green-400 text-green-400 shadow-lg shadow-green-400/25' 
                     : 'bg-gray-800/50 border-2 border-gray-600 text-gray-400 hover:border-cyan-400 hover:text-cyan-400 hover:shadow-lg hover:shadow-cyan-400/25'
@@ -295,9 +346,10 @@ const BeatBlinkApp: React.FC = () => {
                 <span className="font-medium">IoT {iotConnected ? 'Connected' : 'Connect'}</span>
               </button>
               
+              
               <button
                 onClick={toggleAudio}
-                className="flex items-center space-x-2 px-6 py-3 bg-pink-500/20 border-2 border-pink-400 text-pink-400 rounded-xl hover:bg-pink-500/30 transition-all transform hover:scale-105 shadow-lg shadow-pink-400/25"
+                className="ml-8 flex items-center space-x-1 px-1 py-1 bg-pink-500/20 border-2 border-pink-400 text-pink-400 rounded-xl hover:bg-pink-500/30 transition-all transform hover:scale-105 shadow-lg shadow-pink-400/25"
               >
                 {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
                 <span className="font-medium">{isPlaying ? 'Pause' : 'Play'}</span>
@@ -317,16 +369,16 @@ const BeatBlinkApp: React.FC = () => {
         </div>
 
         {/* Audio Visualizer Panel */}
-        <div className="absolute bottom-32 left-6 bg-black/40 backdrop-blur-xl border-2 border-white/20 rounded-2xl p-6 pointer-events-auto shadow-2xl">
+        <div className="absolute bottom-2 right-6 bg-black/40 backdrop-blur-xl border-2 border-white/20 rounded-2xl p-6 pointer-events-auto shadow-2xl">
           <div className="flex items-center space-x-3 mb-4">
             <Volume2 className="w-6 h-6 text-cyan-400" />
             <span className="text-white font-bold">Live Audio Visualizer</span>
             <Activity className={`w-5 h-5 ${iotConnected ? 'text-green-400 animate-pulse' : 'text-gray-400'}`} />
           </div>
-          <FrequencyBars />
+          <FrequencyBars />n
         </div>
 
-        {/* Music Level Panel */}
+        {/* Music Level Panel 
         <div className="absolute top-6 right-6 bg-black/40 backdrop-blur-xl border-2 border-white/20 rounded-2xl p-3 w-75 pointer-events-auto shadow-2xl">
           <h3 className="text-white font-bold text-lg mb-6 flex items-center">
             <Activity className="w-6 h-6 mr-3 text-pink-400" />
@@ -334,45 +386,68 @@ const BeatBlinkApp: React.FC = () => {
           </h3>
           <MusicLevelIndicator />
         </div>
+        */}
 
         {/* Relay Controls Panel */}
-        <div className="absolute bottom-32 right-6 bg-black/40 backdrop-blur-xl border-2 border-white/20 rounded-2xl p-6 pointer-events-auto shadow-2xl">
-          <div className="flex flex-col space-y-4">
-            <h3 className="text-white font-bold text-lg flex items-center">
-              <Zap className="w-6 h-6 mr-3 text-yellow-400" />
-              Relay Controls
-            </h3>
-            
-            <div className="flex space-x-2">
-              {[1, 2, 3, 4].map((level) => (
-                <button
-                  key={level}
-                  onClick={() => sendRelayCommand(level)}
-                  className="px-4 py-2 bg-cyan-500/20 border-2 border-cyan-400 text-cyan-400 rounded-xl hover:bg-cyan-500/30 transition-all transform hover:scale-105"
-                >
-                  Relay {level}
-                </button>
-              ))}
+      <div className="absolute bottom-2 right-25 w-10   p-3 pointer-events-auto shadow-2xl">
+        <div className="flex flex-col space-y-4">
+          <h3 className="text-white font-bold text-lg flex items-center">
+            <Zap className="w-6 h-6 mr-3 text-yellow-400" />
+            Relay Controls
+          </h3>
+          
+          <div className="flex space-x-2 ">
+            {[1, 2, 3, 4].map((level) => (
               <button
-                onClick={() => sendRelayCommand(0)}
-                className="px-4 py-2 bg-pink-500/20 border-2 border-pink-400 text-pink-400 rounded-xl hover:bg-pink-500/30 transition-all transform hover:scale-105"
+                key={level}
+                onClick={() => sendRelayCommand(level)}
+                className="px-4 py-2 bg-cyan-500/20 border-2 border-cyan-400 text-cyan-400 rounded-xl hover:bg-cyan-500/30 transition-all transform hover:scale-105"
               >
-                All Off
+                Relay {level}
               </button>
-            </div>
-
-            {loading && (
-              <div className="text-cyan-400 text-sm animate-pulse">
-                Sending command...
-              </div>
-            )}
-
-            
+            ))}
+            <button
+              onClick={() => sendRelayCommand(0)}
+              className="px-4 py-2 bg-pink-500/20 border-2 border-pink-400 text-pink-400 rounded-xl hover:bg-pink-500/30 transition-all transform hover:scale-105"
+            >
+              All Off
+            </button>
           </div>
+
+          {/* 🔥 Auto mode buttons */}
+          <div className="flex space-x-2 mt-4">
+            <button
+              onClick={startAutoSequence}
+              disabled={autoMode}
+              className="px-4 py-2 bg-green-500/20 border-2 border-green-400 text-green-400 rounded-xl hover:bg-green-500/30"
+            >
+              Start Auto
+            </button>
+            <button
+              onClick={stopAutoSequence}
+              disabled={!autoMode}
+              className="px-4 py-2 bg-red-500/20 border-2 border-red-400 text-red-400 rounded-xl hover:bg-red-500/30"
+            >
+              Stop Auto
+            </button>
+          </div>
+
+          {loading && (
+            <div className="text-cyan-400 text-sm animate-pulse">
+              Sending command...
+            </div>
+          )}
         </div>
+      </div>
+
+      {/* ESP32 Monitor with data callback */}
+      <div className="absolute top-24 right-6 pointer-events-auto">
+        <ESP32Monitor onData={handleESP32Data} />
+      </div>
+    
 
         {/* Bottom Status Bar */}
-        <div className="absolute bottom-6 left-6 right-6 bg-black/30 backdrop-blur-xl border-2 border-white/20 rounded-2xl p-6 pointer-events-auto shadow-2xl">
+        <div className="absolute bottom-2 left-2/4 -translate-x-2/4 max-w-xl w-full bg-black/30 backdrop-blur-xl border-2 border-white/20 rounded-2xl p-6 pointer-events-auto shadow-2xl">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-8">
               <div className="flex items-center space-x-3">
@@ -380,10 +455,15 @@ const BeatBlinkApp: React.FC = () => {
                 <span className="text-white font-medium">{iotConnected ? 'Server Connected' : 'Server Disconnected'}</span>
               </div>
               
+               {/* Bottom  status of iot connected display
               <div className="flex items-center space-x-3">
                 <div className={`w-4 h-4 rounded-full ${iotConnected ? 'bg-green-400 animate-pulse shadow-lg shadow-green-400/50' : 'bg-gray-400'}`} />
                 <span className="text-white font-medium">IoT Sensors {iotConnected ? 'Connected' : 'Disconnected'}</span>
               </div>
+              
+
+
+             {/* Bottom  status of iot connected display
 
               <div className="flex items-center space-x-3">
                 <Zap className={`w-5 h-5 ${levelState.current >= 4 ? 'text-yellow-400 animate-pulse' : 'text-cyan-400'}`} />
@@ -392,8 +472,11 @@ const BeatBlinkApp: React.FC = () => {
                   <span className="text-yellow-400 font-bold animate-pulse">WINNER STATE!</span>
                 )}
               </div>
+
+              */}
             </div>
             
+
             <div className="text-right">
               <div className="text-cyan-300 font-medium">Live Music • IoT Integration • Web Animation</div>
               <div className="text-gray-400 text-sm">Real-time Visualization Experience</div>
